@@ -37,7 +37,7 @@ const STEPS = [
 const CHAPTERS = ['Start', '1 Changed', '2 Missing', '+ Conflict', '3 Ambiguous', '4 Not met', '5 Authority'];
 
 const S = { mode: 'story', step: 6, tab: 'case', sound: true, playing: false, tr: null };
-const fresh = () => ({ f: {}, p: null, note: {}, tries: 0, chat: [], log: [], had: {}, was: null, refused: null, pick: null, asked: null });
+const fresh = () => ({ f: {}, p: null, note: {}, tries: 0, miss: 0, chat: [], log: [], had: {}, was: null, refused: null, pick: null, asked: null, hold: null, fix: false, menu: false, where: false, last: null, next: null, person: false });
 S.tr = fresh();
 
 const ruleLine = (d) => d.rules.map((r) => r + ', ' + T.RULES[r].src).join('; ');
@@ -87,18 +87,23 @@ function factRows(c) {
     if (typeof f.turnover === 'number' && c.conflict && f === c.f) add('Turnover', T.money(c.conflict[0]) + ' said, ' + T.money(c.conflict[1]) + ' on paper', 'clash');
     else if (typeof f.turnover === 'number') add('Turnover', T.money(f.turnover) + (f.turnover >= 1e5 ? ' (' + T.digits(f.turnover) + ')' : ''), st);
     if (f.states > 1) add('States', 'Works in two or more States', st);
+    if (f.states === 1) add('States', 'Works in one State only', st);
+    if (f.cater === false) add('Catering', 'Does not cater for events', st);
     if (f.ecom) add('Website', 'Sells on ' + (c.story ? 'her' : 'your') + ' own website', st);
+    if (f.ecom === false) add('Website', 'No website of your own', st);
+    if (f.market === false) add('Marketplace', 'Not on a delivery or shopping app', st);
     if (f.market) add('Marketplace', 'Sells on a delivery or shopping app. FAQ 133 leaves this out of the e-commerce licence', st);
   };
-  one(c.f, 'ok'); if (c.p) one(c.p, 'wait');
+  one(c.f, 'ok'); if (c.p) one(c.p, 'wait'); if (c.hold) one(c.hold, 'hold');
   if (c.f.kilos) add('Daily kilos', 'Not a test since 1 April 2026', 'ok');
   if (c.f.water) add('Water', 'Goes into the food', 'ok');
   if (c.f.whatsapp) add('Orders', 'Also on ' + (c.f.channel || 'WhatsApp'), 'open');
+  if (c.f.online) add('Online', 'Sells online. Where is not clear yet', 'open');
   if (c.f.prop === 'open') add('New product', c.story ? 'Moringa-bajra mix' : 'A new mix or recipe', 'open');
   if (c.f.other) add('Also', c.f.other, 'open');
   return rows;
 }
-const LAB = { ok: '<span class="ok">Confirmed</span>', wait: '<span class="wait">Waiting for yes</span>', open: '<span class="wait">Open</span>', clash: '<span class="wait">Which one?</span>' };
+const LAB = { ok: '<span class="ok">Confirmed</span>', wait: '<span class="wait">Waiting for yes</span>', hold: '<span class="wait">Not confirmed</span>', open: '<span class="wait">Open</span>', clash: '<span class="wait">Which one?</span>' };
 function viewCase(c, d) {
   let h = '<h3>' + (c.story ? 'Her route' : 'Your route') + '</h3>';
   if (d.route) {
@@ -107,8 +112,9 @@ function viewCase(c, d) {
     d.rules.forEach((k) => { const q = T.RULES[k]; h += '<p class="why">Rule ' + k + ': ' + esc(q.if.charAt(0).toLowerCase() + q.if.slice(1)) + '. <a href="' + q.url + '" target="_blank" rel="noopener">' + q.src + '</a></p>'; });
     if (d.route === 'central' && d.rules.includes('R6')) h += '<p class="why">This one is for the head office. Each site needs its own approval too.</p>';
   } else if (d.person) h += '<div class="big">With a person</div><p class="why">These seven rules do not cover it, so TAIYAAR does not guess.</p>';
-  else h += '<div class="big">Not decided yet</div><p class="why">' + (c.p ? 'Waiting for a yes to the facts below.' : d.need === 'turnover' ? 'The yearly turnover is missing.' : 'TAIYAAR needs to know the work first.') + '</p>';
-  if (c.was && d.route && c.was !== d.route && d.route !== 'central') {
+  else if (c.person) h += '<div class="big">With a person</div><p class="why">It is still unclear, so TAIYAAR does not guess. You can also try again here.</p>';
+  else h += '<div class="big">Not decided yet</div><p class="why">' + (c.p ? 'Waiting for a yes to the facts below.' : c.fix ? 'One of the facts below is wrong. TAIYAAR asks which one, and keeps the rest.' : c.hold ? 'The facts below are kept. TAIYAAR asks only for the part that was wrong.' : d.need === 'turnover' ? 'The yearly turnover is missing.' : 'TAIYAAR needs to know the work first.') + '</p>';
+  if (c.was && d.route && c.was !== d.route && d.route !== 'central' && c.was !== 'central') {
     const a = T.ROUTES[c.was], z = T.ROUTES[d.route], n = { registration: 'up to 3', state: '10' };
     h += '<div class="delta"><div><small>Form</small>' + a.form.slice(5) + ' → ' + z.form.slice(5) + '</div><div><small>Fee a year</small>' + a.fee + ' → ' + z.fee + '</div><div><small>Papers</small>' + n[c.was] + ' → ' + n[d.route] + '</div></div>';
   }
@@ -253,29 +259,104 @@ function draw() { bar(); drawQuick(); drawMsgs(); drawCase(); }
 /* ---------- try your own business ---------- */
 const t = () => S.tr;
 function say(id, extra) { const l = L[id] || {}; t().chat.push({ id: L[id] ? id : null, lat: l.lat, en: l.en, ...extra }); }
-const factText = (f) => factRows({ f: {}, p: f, story: false }).map((r) => r[1]).concat(f.whatsapp ? ['Orders on ' + f.channel] : [], f.prop ? ['A new mix or recipe'] : [], f.other ? [f.other] : []);
+const factText = (f) => factRows({ f: {}, p: f, story: false }).map((r) => r[1]).concat(f.whatsapp ? ['Orders on ' + f.channel] : f.whatsapp === false ? ['No WhatsApp orders'] : [], f.prop ? ['A new mix or recipe'] : [], f.online ? ['Sells online'] : [], f.other ? [f.other] : []);
 function readBack(note) {
   const p = t().p, facts = factText(p); t().asked = 'yes';
   if (note && note.monthly) facts.push(T.money(note.monthly) + ' × 12 months');
+  if (t().swap) facts.push('In place of: ' + factText(only(t().f, WORK)).join(', '));
   const r = typeof p.turnover === 'number' ? p.turnover : undefined;
   say('g_back', { facts, range: r, amount: r }); t().say = r; t().log.push('Read back: ' + facts.join('; ')); return 'g_back';
 }
 function answer(got) {
-  const c = t(), d = T.decide(c.f); c.asked = null; got = got || {};
+  const c = t(), d = T.decide(c.f), need = c.hold ? (hasWork(c.hold) || hasWork(c.f) ? 'turnover' : 'work') : d.need; c.asked = null; got = got || {};
   /* only an unclear point was added: say why it stays open */
   const soft = Object.keys(got).every((k) => /whatsapp|channel|prop|make|product/.test(k)) && (got.whatsapp || got.prop) && d.route && d.route === c.said;
   if (soft) { const id = got.prop ? 's20' : 's16'; say(id); c.log.push(got.prop ? 'New product: question written for the licensing authority' : got.channel + ' orders: FAQ is silent, left open'); return id; }
-  if (d.need === 'work') { say('g_work'); return 'g_work'; }
-  if (d.need === 'turnover') { c.asked = 'turnover'; const id = c.f.kilos && !c.kg ? 'g_kg' : 's02'; if (id === 'g_kg') { c.kg = true; c.log.push('Daily kilos: not a test since 1 April 2026 (order of 13 March 2026, paragraph 4)'); } say(id); return id; }
+  if (need === 'work') { c.menu = true; say('g_work'); return 'g_work'; }
+  if (c.f.online && !c.online) { c.online = c.where = true; say('g_online'); return 'g_online'; }
+  if (need === 'turnover') { c.asked = 'turnover'; const id = c.f.kilos && !c.kg ? 'g_kg' : 's02'; if (id === 'g_kg') { c.kg = true; c.log.push('Daily kilos: not a test since 1 April 2026 (order of 13 March 2026, paragraph 4)'); } say(id); return id; }
   if (d.person) { say('g_person'); c.log.push('Outside the seven rules: sent to a person'); return 'g_person'; }
   const id = c.was === 'registration' && d.rules.includes('R3') ? 's10' : { registration: 's06', state: 'g_state', central: 'g_central' }[d.route];
-  say(id, { facts: ['Rule ' + ruleLine(d)].concat(d.open.map((o) => 'Still open: ' + o.what)) }); c.said = d.route; c.log.push('Rule ' + ruleLine(d) + ': ' + T.ROUTES[d.route].name);
+  say(id, { facts: ['Rule ' + ruleLine(d)].concat(d.open.map((o) => 'Still open: ' + o.what)) }); c.said = d.route; const line = 'Rule ' + ruleLine(d) + ': ' + T.ROUTES[d.route].name; if (any(got) || !c.log.includes(line)) c.log.push(line);
   return id;
+}
+/* ---------- when the owner says no, or says nothing new ---------- */
+const WORK = ['make', 'product', 'cater', 'other'], hasWork = (f) => !!(f.make || f.cater || f.other), any = (o) => Object.keys(o).length > 0;
+const PART = { work: WORK, turnover: ['turnover'], place: ['place', 'states'], ecom: ['ecom'], market: ['market'], whatsapp: ['whatsapp', 'channel'], prop: ['prop'], online: ['online'] };
+const MENU = ['Namkeen', 'Mithai (Sweets)', 'Achaar (Pickles)', 'Cake', 'Masala (Spices)', 'Catering'], WHERE = ['Apni website (My own website)', 'Swiggy ya Amazon (An app)', 'WhatsApp par (On WhatsApp)'];
+const only = (f, keys) => { const o = {}; keys.forEach((k) => { if (k in f) o[k] = f[k]; }); return o; };
+/* the read-back cut into parts, so that one part can be wrong while the rest is kept */
+const pieces = (f) => Object.keys(PART).map((k) => [k, factText(only(f, PART[k])).join(', ')]).filter((x) => x[1]);
+const short = (s) => s.replace(/ \(₹.*?\)/, '').replace(/\. .*/, '');
+function ask(id) { say(id); return id; }
+function human(why) { const c = t(); c.person = true; c.hold = null; c.tries = c.miss = 0; c.log.push(why + ': sent to a person'); return ask('g_human'); }
+/* new facts come in: the ones on hold come back with them, and a corrected part replaces the old one */
+function take(n, u, fixing) {
+  const c = t(), old = { ...(c.hold || {}), ...(c.p || {}) }, work = hasWork(n);
+  if (work && u && u.also && old.product && n.product) n.product = old.product.includes(n.product) ? old.product : old.product + ' and ' + n.product;
+  else if (work && fixing && !(u && u.also)) { WORK.forEach((k) => { delete old[k]; }); if (hasWork(c.f)) c.swap = true; }
+  if (fixing) c.last = 'turnover' in n ? 'turnover' : null;
+  c.p = { ...old, ...n }; c.hold = null; c.person = false;
+  if ('ecom' in n || 'market' in n || 'whatsapp' in n) { delete c.p.online; delete c.f.online; }
+}
+/* one part is wrong: take it out, keep the rest, and ask only for that part */
+function redo(part) {
+  const c = t(), src = c.hold || c.f, more = c.hold && part === 'work' && hasWork(c.f); let was = '';
+  if (part === 'all') { was = factText(src).join(', '); Object.keys(src).forEach((k) => { delete src[k]; }); part = 'work'; }
+  else { was = factText(only(src, PART[part])).join(', '); PART[part].forEach((k) => { delete src[k]; }); }
+  if (was) c.log.push('You said this is wrong: ' + was); c.last = part; c.was = null;
+  if (c.hold && !any(c.hold)) c.hold = null;
+  if (part === 'turnover') { c.asked = 'turnover'; if (c.tries >= 2) { c.pick = []; return ask('g_tap'); } return ask('g_yagain'); }
+  if (part === 'work') { if (more) return c.hold ? back() : ask('g_again'); c.menu = true; return ask('g_work'); }
+  return c.hold ? back() : answer();
+}
+function back() { const c = t(); c.p = c.hold; c.hold = null; return readBack(); }
+function sayNo(part) {
+  const c = t();
+  if (c.p) { c.log.push('You said no to: ' + factText(c.p).join('; ')); c.hold = c.p; c.p = null; c.swap = false; }
+  const list = pieces(c.hold || c.f), has = (k) => list.some((x) => x[0] === k);
+  if (part === 'all') return redo('all');
+  part = part && has(part) ? part : c.last === 'turnover' && c.tries > 1 && has('turnover') ? 'turnover' : list.length === 1 ? list[0][0] : null;
+  if (part) return redo(part);
+  c.fix = true; return ask('g_wrong');
+}
+/* nothing new was said: answer it, or ask the next question with buttons. It never just stops */
+function chat(u, was) {
+  const c = t(), d = T.decide(c.f), no = u.yn === 'no', done = !c.hold && !!(d.route || d.person), need = c.hold ? (hasWork(c.hold) || hasWork(c.f) ? 'turnover' : 'work') : d.need;
+  if (was.fix) {
+    if (u.part) return sayNo(u.part);
+    if (u.yn === 'yes' || u.yn === 'none') return c.hold ? back() : answer();
+    if (!no) { c.fix = true; return ask('g_wrong'); }
+    if (!c.hold) return answer();
+    return redo('all');
+  }
+  if (no || u.yn === 'none') {
+    if (c.tries >= 3 && (!done || was.pick)) return human('Still unclear after three tries');
+    if (was.pick) return redo('turnover');
+    if (done) return sayNo(u.part);
+    if (need === 'turnover') { c.asked = 'turnover'; c.pick = was.pick || []; return ask('g_tap'); }
+    return answer();
+  }
+  if (was.where) return answer();
+  if (was.pick && (u.yn === 'yes' || !u.talk && was.pick.length > 1)) { c.pick = was.pick; return ask('g_tap'); }
+  if (u.talk === 'hello' && !done && !c.hold) { c.menu = true; return ask('g_hello'); }
+  if (u.talk === 'turnover' && !done) { c.asked = 'turnover'; return ask('g_sales'); }
+  if (d.route && !c.hold) {
+    const list = paperRows(c, d);
+    if (u.talk === 'papers' || u.yn === 'yes' && list && c.next !== 'file') { c.next = 'file'; S.tab = 'papers'; return list ? ask('s13') : answer(); }
+    if (u.talk === 'thanks' || u.yn === 'yes') { c.next = null; S.tab = 'file'; return ask('s21'); }
+    if (u.talk === 'apply') return ask('g_nosubmit');
+  }
+  if (u.talk || u.yn === 'yes') { c.miss = 0; if (was.pick) { c.pick = was.pick; return ask('g_tap'); } return answer(); }
+  if (++c.miss >= 3) return human('Not understood three times');
+  if (need === 'turnover') { c.asked = 'turnover'; c.pick = was.pick || []; return ask('g_tap'); }
+  c.menu = need === 'work'; return ask('g_miss');
 }
 function accept() {
   const c = t(), before = T.decide(c.f).route, got = c.p;
+  if (c.swap) { WORK.forEach((k) => { delete c.f[k]; }); c.swap = false; }
   if (c.f.product && got.product && c.f.product !== got.product) got.product = c.f.product + ' and ' + got.product;
-  Object.assign(c.f, got); c.log.push('You confirmed: ' + factText(c.p).join('; ')); c.p = null; c.tries = 0;
+  Object.assign(c.f, got); c.log.push('You confirmed: ' + factText(c.p).join('; ')); c.p = null; c.tries = c.miss = 0; c.last = null; c.next = null;
   const now = T.decide(c.f).route; if (before && now !== before) c.was = before;
   return got;
 }
@@ -288,48 +369,60 @@ function handle(text) {
     else say('g_nocode');
     S.tab = 'case'; draw(); focusStage(); speak(old ? 'g_wapas' : 'g_nocode'); return;
   }
-  const c = t(), u = T.understand(text), n = { ...u.facts }; c.refused = null; c.pick = null; c.say = undefined;
+  const c = t(), u = T.understand(text), n = { ...u.facts }, no = u.yn === 'no' && !Object.values(n).includes(false), was = { pick: c.pick, fix: c.fix, where: c.where }; c.refused = null; c.pick = null; c.fix = c.menu = c.where = false; c.say = undefined; S.tab = 'case';
   c.chat.push({ me: true, lat: text });
   let voice = null;
   if (u.note.kilos) c.f.kilos = true;
   if (u.ask === 'false') { say('g_nofalse'); c.refused = 'TAIYAAR does not write details that are not true, and does not suggest ways round a rule.'; c.log.push('Refused: a false detail'); voice = 'g_nofalse'; }
   else if (u.ask === 'submit') { say('g_nosubmit'); c.refused = 'TAIYAAR never submits a form, pays a fee, or asks for an OTP or password.'; c.log.push('Refused: submitting for the owner'); voice = 'g_nosubmit'; }
   else {
-    if (c.p && u.yn === 'yes') { const got = accept(); if (!Object.keys(n).length) voice = answer(got); }
-    else if (c.p && u.yn === 'no') {
-      /* "no, dedh crore" corrects one fact and keeps the rest */
-      if (Object.keys(n).length) Object.keys(c.p).forEach((k) => { if (!(k in n)) n[k] = c.p[k]; });
-      c.p = null; c.tries++; if (!Object.keys(n).length && !u.note.choose) { if (c.tries >= 2) { c.pick = []; say('g_tap'); voice = 'g_tap'; } else { say('g_again'); voice = 'g_again'; } }
-    }
-    const hold = (id) => { c.asked = 'turnover'; if (Object.keys(n).length) c.p = { ...(c.p || {}), ...n }; say(id); return id; };
+    if (no) c.tries++;
+    if (any(n) || u.note.choose || u.note.profit || u.note.daily || u.note.kilos) c.miss = 0;
+    /* a fact that is confirmed already is not asked again */
+    if (any(n) && !c.p && !c.hold && !was.fix && pieces(n).every((x) => pieces(c.f).some((y) => y[0] === x[0] && y[1] === x[1]))) { Object.keys(n).forEach((k) => { delete n[k]; }); u.note = {}; u.talk = u.talk || 'again'; }
+    /* naming a fact that was just read back, such as "achaar galat hai", means that this part is wrong */
+    const held = c.hold || (no ? c.p : null), same = held && any(n) && pieces(n).every((x) => pieces(held).some((y) => y[0] === x[0] && y[1] === x[1])) ? pieces(n) : [];
+    const fixing = no || was.fix || !!c.hold;
+    if (fixing && !c.p && !c.hold && typeof n.turnover === 'number' && typeof c.f.turnover === 'number') { c.log.push('You said this is wrong: ' + T.digits(c.f.turnover)); delete c.f.turnover; }
+    if (was.where && (no || u.yn === 'none') && !any(n)) { [c.p, c.hold, c.f].forEach((f) => { if (f) delete f.online; }); c.tries = 0; c.log.push('Online sales: not on a website or an app'); if (c.p && !any(c.p)) c.p = null; if (c.hold && !any(c.hold)) c.hold = null; voice = c.p ? readBack() : answer(); }
+    else if ((no || was.fix) && same.length === 1) { Object.keys(n).forEach((k) => { delete n[k]; }); u.note = {}; voice = sayNo(same[0][0]); }
+    else if (c.p && u.yn === 'yes' && c.asked === 'yes') { const got = accept(); if (!any(n)) voice = answer(got); }
+    else if (c.p && no && !any(n) && !u.note.choose && !u.note.kind) voice = sayNo(u.part);
+    else if (c.p && no) { c.log.push('You said no to: ' + factText(c.p).join('; ')); c.hold = c.p; c.p = null; }
+    const known = () => hasWork(c.f) || hasWork(c.p || {}) || hasWork(c.hold || {});
+    const hold = (id) => { c.asked = 'turnover'; if (any(n)) take(n, u, fixing); return ask(id); };
     if (!voice && u.note.profit) voice = hold('g_sales');
-    if (!voice && u.note.kind) voice = hold('g_kind');
+    if (!voice && u.note.kind && !known()) { if (++c.miss >= 3) voice = human('Not a food TAIYAAR knows'); else { voice = hold('g_kind'); c.menu = true; } }
+    if (!voice && n.online) { voice = hold('g_online'); c.where = true; }
     /* a second, different amount is a conflict: show both and ask */
     if (!voice && typeof n.turnover === 'number' && typeof c.f.turnover === 'number' && n.turnover !== c.f.turnover) {
       c.pick = [c.f.turnover, n.turnover]; c.log.push('Conflict: ' + T.digits(c.f.turnover) + ' before, ' + T.digits(n.turnover) + ' now. Asked which one is right'); delete n.turnover;
-      if (Object.keys(n).length) c.p = { ...(c.p || {}), ...n }; say('g_two'); voice = 'g_two';
+      if (any(n)) take(n, u, fixing); say('g_two'); voice = 'g_two';
     }
     if (!voice && u.note.kilos && !Object.keys(n).length && !c.p && typeof c.f.turnover !== 'number') voice = answer();
-    if (!voice && u.note.daily) { c.asked = 'turnover'; if (Object.keys(n).length) c.p = { ...(c.p || {}), ...n }; say('g_year'); voice = 'g_year'; }
-    if (!voice && u.note.choose) { c.p = Object.keys(n).length ? { ...(c.p || {}), ...n } : c.p; c.pick = u.note.choose; const id = c.pick.length > 1 ? 'g_which' : 'g_tap'; say(id); voice = id; }
+    if (!voice && u.note.daily) voice = hold('g_year');
+    if (!voice && u.note.choose) { if (c.hold) delete c.hold.turnover; if (any(n)) take(n, u, fixing); c.asked = 'turnover'; c.pick = u.note.choose; const id = c.pick.length > 1 ? 'g_which' : 'g_tap'; say(id); voice = id; }
     if (!voice && u.ask === 'registration' && !Object.keys(n).length) {
       const d = T.decide(c.f);
       if (d.route === 'registration') { say('g_regyes'); voice = 'g_regyes'; }
       else if (d.route) { const cat = d.rules.includes('R3'); say(cat ? 's18' : null, cat ? {} : { lat: 'Yeh nahi ho sakta.', en: 'That is not possible. Rule ' + ruleLine(d) + '.' }); c.refused = 'A ₹100 registration does not fit these facts. Rule ' + ruleLine(d) + '.'; c.log.push('Refused: ₹100 registration'); voice = cat ? 's18' : 'none'; }
       else voice = answer();
     }
-    if (!voice && Object.keys(n).length) { c.p = { ...(c.p || {}), ...n }; voice = readBack(u.note); }
+    if (!voice && any(n)) { take(n, u, fixing); voice = readBack(u.note); }
     if (!voice && c.p) voice = readBack();
-    if (!voice) { say('g_miss'); voice = 'g_miss'; }
+    if (!voice) voice = chat(u, was);
   }
-  S.tab = 'case'; draw(); focusStage(); if (voice !== 'none') voiceOf(voice, c.say);
+  draw(); focusStage(); if (voice !== 'none') voiceOf(voice, c.say);
 }
-const EX = ['Main achaar banati hoon, turnover dedh crore', 'Mithai banate hain, saal ka paune do crore', 'Roz 200 kilo namkeen banati hoon', 'Namkeen se mahine ka 15 lakh aata hai', 'Shaadi mein catering karti hoon, 40 lakh', 'I bake cakes and sell on my own website', 'Hum Delhi aur UP dono mein namkeen banate hain', 'Atta chakki hai, 40 lakh', 'Turnover kam dikha do'];
+const EX = ['Main achaar banati hoon, turnover dedh crore', 'Mithai banate hain, saal ka paune do crore', 'Roz 200 kilo namkeen banati hoon', 'Namkeen se mahine ka 15 lakh aata hai', 'Shaadi mein catering karti hoon, 40 lakh', 'I bake cakes and sell on my own website', 'I sell pickles online, 10 lakh', 'Hum Delhi aur UP dono mein namkeen banate hain', 'Atta chakki hai, 40 lakh', 'Turnover kam dikha do'];
 function drawQuick() {
   if (S.mode === 'story') return;
   const c = t(), q = $('quick'); q.innerHTML = '';
   const b = (label, cls, fn) => { const x = document.createElement('button'); x.type = 'button'; x.className = cls; x.textContent = label; x.onclick = fn; q.append(x); };
-  if (c.pick) { const list = c.pick.length > 1 ? c.pick : [50e5, 1 * CR, 1.25 * CR, 1.5 * CR, 1.75 * CR, 2.5 * CR]; list.forEach((r) => b(T.money(r), 'main', () => { c.pick = null; c.chat.push({ me: true, lat: T.money(r) }); c.p = { ...(c.p || {}), turnover: r }; const v = readBack(); draw(); voiceOf(v, c.say); })); }
+  if (c.pick) { const list = c.pick.length > 1 ? c.pick : [50e5, 1 * CR, 1.25 * CR, 1.5 * CR, 1.75 * CR, 2.5 * CR]; list.forEach((r) => b(T.money(r), 'main', () => { c.pick = null; c.chat.push({ me: true, lat: T.money(r) }); take({ turnover: r }); const v = readBack(); draw(); voiceOf(v, c.say); })); }
+  else if (c.fix) pieces(c.hold || c.f).forEach((x) => b(short(x[1]), 'main', () => { c.chat.push({ me: true, lat: short(x[1]), en: 'This is wrong.' }); c.fix = false; c.say = undefined; S.tab = 'case'; const v = sayNo(x[0]); draw(); voiceOf(v, c.say); }));
+  else if (c.where) WHERE.forEach((x) => b(x, 'main', () => handle(x)));
+  else if (c.menu) MENU.forEach((x) => b(x, 'main', () => handle(x)));
   else if (c.p && c.asked === 'yes') { b('Haan, sahi hai (Yes)', 'main', () => handle('Haan, sahi hai')); b('Nahi (No)', 'soft', () => handle('Nahi')); }
   q.hidden = !q.children.length; $('examples').hidden = !q.hidden;
 }
@@ -384,7 +477,7 @@ function start(data) {
     const m = $('mic'); m.hidden = false; $('listen').textContent = 'Our own listening. The Speak button uses your browser’s speech tool for now, which may send your voice to the browser’s maker.';
     m.onclick = () => { if (stopNow) stopNow(); const r = new SR(); r.lang = 'hi-IN'; r.interimResults = false; m.textContent = 'Listening…';
       r.onresult = (e) => handle(e.results[0][0].transcript); r.onend = () => { m.textContent = 'Speak'; };
-      r.onerror = (e) => { if (/not-allowed|service|capture/.test(e.error)) { m.hidden = true; $('say').placeholder = 'Voice input is not available here. Please type.'; } }; try { r.start(); } catch (x) { m.hidden = true; } };
+      r.onerror = (e) => { if (/not-allowed|service|capture/.test(e.error)) { m.hidden = true; $('say').placeholder = 'Voice input is not available here. Please type.'; } else if (e.error === 'no-speech') $('say').placeholder = 'I did not hear anything. Press Speak and try again.'; }; try { r.start(); } catch (x) { m.hidden = true; } };
   }
   const go = () => { const h = location.hash.slice(1); if (h === 'try') mode('try', true); else if (h === 'story') mode('story'); };
   draw(); go(); addEventListener('hashchange', go);

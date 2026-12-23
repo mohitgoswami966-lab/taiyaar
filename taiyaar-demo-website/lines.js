@@ -48,6 +48,10 @@ window.LINES = {
   g_code: {"lat": "Yeh code likh lijiye. Isi se aap wapas aa sakte hain.", "en": "Please write down this code. It brings you back to this case.", "d": 4.13},
   g_wapas: {"lat": "Wapas swagat hai. Hum yahan tak pahunche the.", "en": "Welcome back. This is where we stopped.", "d": 3.24},
   g_nocode: {"lat": "Yeh code sahi nahi lagta. Ek baar phir dekhiye.", "en": "This code does not look right. Please check it once more.", "d": 3.47},
+  g_wrong: {"lat": "Theek hai. Inmein se kya galat hai?", "en": "All right. Which of these is wrong?", "d": 2.34},
+  g_yagain: {"lat": "Theek hai. Saal ka turnover phir se bataiye.", "en": "All right. Please tell me the yearly turnover again.", "d": 3.26},
+  g_online: {"lat": "Aap online kahan bechte hain? Apni website par, ya kisi app par?", "en": "Where do you sell online? On your own website, or on an app?", "d": 4.88},
+  g_human: {"lat": "Main theek se samajh nahi pa rahi hoon. Ise ek jaankaar vyakti dekhenge.", "en": "I still cannot understand this. A person who knows the subject will look at it.", "d": 5.18},
   g_two: {"lat": "Pehle aapne alag rakam batayi thi. Kaunsi sahi hai?", "en": "You gave a different amount before. Which one is right?", "d": 4.07}
 };
 /* Start and length, in seconds, of each spoken amount inside the num-*.mp3 files. */

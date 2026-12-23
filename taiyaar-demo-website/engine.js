@@ -49,6 +49,7 @@
     var open = [];
     if (f.whatsapp === 'open') open.push({ what: (f.channel || 'WhatsApp') + ' orders', why: 'FSSAI’s FAQ does not mention them. If they count as e-commerce, rule R5 makes it a Central licence.' });
     if (f.prop === 'open') open.push({ what: 'Possible “proprietary food”', why: 'If the licensing authority says yes, rule R4 makes it a Central licence.' });
+    if (f.online === 'open') open.push({ what: 'Online sales', why: 'If these are on an own website, rule R5 makes it a Central licence.' });
     if (f.other) open.push({ what: f.other, why: 'This kind of business has its own row in FSSAI’s table. It is outside these seven rules, so a person must check it.' });
     return {
       route: best, rules: hits.filter(function (h) { return RULES[h].route === best; }), all: hits, need: need, open: open,
@@ -205,7 +206,8 @@
       out.push({ rupees: lost ? null : Math.round(sum), words: w.slice(lost ? Math.max(0, start - 2) : start, end + 1).join(' '), sure: !lost, end: end });
       last = end; i = end + 1;
     }
-    if (!out.length) w.forEach(function (x, n) { if (/^\d{5,}(\.\d+)?$/.test(x) && !KG.test(w[n + 1] || '')) out.push({ rupees: Math.round(+x), words: x, sure: true }); });
+    var often = w.some(function (x) { return /^(?:roz|rozana|daily|din|day|mahin|month|रोज|दिन|महीन)/.test(x); });
+    if (!out.length) w.forEach(function (x, n) { if ((/^\d{5,}(\.\d+)?$/.test(x) || often && /^\d{4}$/.test(x)) && !KG.test(w[n + 1] || '')) out.push({ rupees: Math.round(+x), words: x, sure: true }); });
     return out;
   }
 
@@ -215,19 +217,24 @@
 
   /* ---------------- 3. Phrase matching (stands in for the AI model) ---------------- */
   var MAKES = [
-    ['namkeen', /namkeen|namkin|नमकीन/], ['sweets', /mithai|\bsweets?\b|laddu|laddoo|barfi|मिठाई|लड्डू/], ['pickles', /ach[a]+r|pickle|अचार/],
-    ['papad', /papad|papar|पापड/], ['spices', /masal[ae]|spices?|मसाल/], ['cakes and bakery items', /\bcakes?\b|bak(?:e|er|ing|ery)\b|biscuit|cookie|\bbread\b|केक|बेकरी|बिस्कुट|ब्रेड/],
-    ['snacks', /snack|chips|bhujia|chakli|mathri|samosa|kachori|स्नैक|समोसा|भुजिया|चिप्स/], ['jams, sauces and chutneys', /\bjams?\b|sauce|chutney|murabba|चटनी|सॉस|मुरब्बा/],
-    ['noodles', /noodle|pasta|sewai|नूडल|सेवई/], ['juices and drinks', /juice|sharbat|जूस|शरबत/]
+    ['namkeen', /namkeen|namkin|नमकीन/], ['sweets', /mithai|\bsweets?\b|laddu|laddoo|barfi|jalebi|gulab ?jamun|ras ?gulla|\bpetha\b|\bpeda\b|halwa|gajak|chikki|kaju katli|मिठाई|लड्डू|बर्फी|जलेबी|गुलाब ?जामुन|रसगुल्ल|हलवा|गजक|चिक्की/], ['pickles', /ach[a]+r|pickle|अचार|आचार/],
+    ['papad', /papad|papar|पापड/], ['spices', /masal[ae]|spices?|haldi|turmeric|(?:mirchi?|chilli|dhaniya) powder|मसाल|हल्दी/], ['cakes and bakery items', /\bcakes?\b|bak(?:e|er|ing|ery)\b|biscuit|cookie|\bbread\b|pastr(?:y|ies)|brownie|do(?:ugh)?nut|muffin|\brusk\b|nankhatai|केक|बेकरी|बिस्कुट|ब्रेड|कुकी|पेस्ट्री|टोस्ट|नानखटाई/],
+    ['snacks', /snack|chips|bhujia|chakli|mathri|samosa|kachori|popcorn|khakhra|farsan|shakarpara|gathiya|\bsev\b|स्नैक|पॉपकॉर्न|खाखरा|कचौरी|कचौड|समोसा|भुजिया|चिप्स/], ['jams, sauces and chutneys', /\bjams?\b|sauce|chutney|murabba|ketchup|\bjelly\b|mayonnaise|चटनी|सॉस|मुरब्बा|जैम|केचप/],
+    ['noodles', /noodle|pasta|sewai|नूडल|सेवई/], ['juices and drinks', /juice(?! ?(?:shop|cent|stall|corner))|sharbat|squash|thandai|lemonade|(?:soft|cold|energy) drink|जूस|शरबत|ठंडाई|शिकंजी/],
+    ['chocolates', /chocolate|\btoff(?:y|ee|ees|ies)\b|\bcand(?:y|ies)\b|चॉकलेट|चाकलेट|टॉफी|कैंडी/], ['honey', /\bhoney\b|\bsh[ae]had\b|शहद/],
+    ['dry fruits', /dry ?fruits?|\bkaju\b(?! ?katli)|\bbadam\b|cashew|almond|makhana|मखान|ड्राई ?फ्रूट|काजू(?! ?कतली)|बादाम/],
+    ['tea or coffee', /\btea\b(?! ?(?:stall|shop|point))|chai ?patti|\bcoffee\b(?! ?(?:shop|house))|चाय ?पत्ती|कॉफी/], ['jaggery', /jaggery|\bgur\b|\bgud\b|गुड(?= (?:बना|बेच|का|की|के|और))/],
+    ['peanut butter', /peanut butter|पीनट बटर/], ['frozen snacks', /frozen|फ्रोजन/], ['ready mixes', /\bbatter\b|premix|instant mix|ready to cook|ready mix|इंस्टेंट मिक्स/], ['soya products', /\btofu\b|\bsoya\b|टोफू|सोया/]
   ];
   var MAKING = /\bbana(?:ti|ta|te|ya|kar|ke|na|yi|ye)\b|\bbante\b|\bmak(?:e|es|ing)\b|manufactur|produc|\bcook|बनात|बनाना|बना |बनाय|बनाई/;
   var CATER = /cater|shaadi|shadi\b|wedding|\bfunctions?\b|\bparty (?:order|food)|bhandara|कैटर|केटर|कैतर|शादी|भंडार/;
   var OTHERS = [
-    ['Milk products', /doodh|dairy|\bmilk\b|paneer|\bghee\b|dahi|दूध|पनीर|घी\b|डेयरी|दही/], ['Meat or fish', /\bmeat|mutton|chicken|\bfish\b|machhli|मीट|मटन|चिकन|मछली/],
-    ['Cooking oil', /\boil\b|\btel\b|तेल/], ['Grain milling', /chakki|\bmill\b|\batta\b.*(?:pees|grind)|चक्की/], ['Import or export', /import|export|इंपोर्ट|एक्सपोर्ट/],
-    ['Health supplements', /supplement|protein powder|nutraceutical|ayurved|सप्लीमेंट|आयुर्वेद/], ['Packaged water or alcohol', /packaged water|mineral water|pani ki bottle|alcohol|\bbeer\b|\bwine\b/],
-    ['Restaurant, café or tiffin service', /restaurant|dhaba|\bhotel\b|\bcafe\b|canteen|tiffin|cloud kitchen|chai (?:ki|ka)|thela|food (?:truck|stall|cart)|रेस्टोरेंट|रेस्टोरेन्ट|ढाबा|होटल|टिफिन|कैंटीन|चाय की/],
-    ['A shop, wholesaler or storage', /kirana|wholesale|distributor|godown|warehouse|retail|\bdukaan|\bdukan|\bshop\b|दुकान|किराना|गोदाम/]
+    ['Milk products', /doodh|dairy|\bmilk\b|paneer|\bghee\b|dahi|ice ?cream|kulfi|lassi|makkhan|दूध|पनीर|घी(?= |$)|डेयरी|दही|आइस ?क्रीम|कुल्फी|लस्सी|मक्खन/], ['Meat or fish', /\bmeat|mutton|chicken|\bfish\b|machhli|\beggs?\b|\band[ae]\b|poultry|sea ?food|prawn|मीट|मटन|चिकन|मछली|अंडा|अंडे|मुर्गी/],
+    ['Cooking oil', /\boil\b|\btel\b|तेल/], ['Grain milling', /chakki|\bmill\b|\batta\b.*(?:pees|grind|bana|pack)|\bsattu\b|चक्की|सत्तू|आटा (?:बना|पीस)/], ['Import or export', /import|export|इंपोर्ट|एक्सपोर्ट/],
+    ['Health supplements', /supplement|protein powder|nutraceutical|ayurved|vitamin|सप्लीमेंट|आयुर्वेद|प्रोटीन पाउडर/], ['Packaged water or alcohol', /packaged water|mineral water|pani ki bottle|water (?:plant|bottle)|\bro water\b|alcohol|\bbeer\b|\bwine\b|पानी की बोतल|पानी (?:का )?प्लांट|शराब/],
+    ['Restaurant, café or tiffin service', /restaurant|dhaba|\bhotel\b|\bcafe\b|canteen|tiffin|cloud kitchen|\bchai\b(?! ?patti)|\btea (?:stall|shop|point)|coffee (?:shop|house)|juice (?:shop|cent|stall|corner)|thela|food (?:truck|stall|cart)|street food|fast food|pani ?puri|gol ?gapp|\bmomos?\b|pizza|burger|biryani|\bthali\b|\b(?:dosa|idli)\b(?!.*(?:batter|mix))|paratha|chole|pav bhaji|vada pav|\bchaat\b|sandwich|रेस्टोरेंट|रेस्टोरेन्ट|ढाबा|होटल|टिफिन|कैंटीन|चाय(?! ?पत्ती)|मोमो|पिज्जा|बर्गर|बिरयानी|पानी ?पूरी|गोलगप्प|फास्ट फूड|छोले|पराठ|डोसा|इडली/],
+    ['A shop, wholesaler or storage', /kirana|wholesale|distributor|godown|warehouse|retail|\bdukaan|\bdukan|\bshop\b|supermarket|general store|\btrad(?:er|ing)\b|दुकान|किराना|गोदाम|थोक/],
+    ['Baby food', /baby food|infant|बेबी फूड/], ['Fresh fruit or vegetables', /\bsab[zj]i|vegetable|\bfruits?\b|सब्जी|सब्जिय|(?:^| )फल(?= |$)/]
   ];
   var PLACES = [['Uttar Pradesh', /uttar pradesh|\bup\b|lucknow|kanpur|varanasi|banaras|\bagra\b|noida|prayagraj|meerut|gorakhpur|उत्तर प्रदेश|यूपी|लखनऊ|कानपुर|वाराणसी|आगरा/, { lucknow: 'Lucknow', लखनऊ: 'Lucknow', kanpur: 'Kanpur', कानपुर: 'Kanpur', varanasi: 'Varanasi', वाराणसी: 'Varanasi', agra: 'Agra', आगरा: 'Agra', noida: 'Noida', meerut: 'Meerut', prayagraj: 'Prayagraj' }],
     ['Delhi', /delhi|दिल्ली/], ['Haryana', /haryana|gurgaon|gurugram|faridabad|हरियाणा|गुड़गांव/], ['Punjab', /punjab|ludhiana|amritsar|पंजाब|लुधियाना|अमृतसर/], ['Rajasthan', /rajasthan|jaipur|jodhpur|bikaner|udaipur|राजस्थान|जयपुर|बीकानेर/, { jaipur: 'Jaipur', जयपुर: 'Jaipur', bikaner: 'Bikaner', jodhpur: 'Jodhpur' }],
@@ -235,37 +242,62 @@
     ['Maharashtra', /maharashtra|mumbai|\bpune\b|nagpur|nashik|महाराष्ट्र|मुंबई|पुणे|नागपुर/, { mumbai: 'Mumbai', मुंबई: 'Mumbai', pune: 'Pune', पुणे: 'Pune', nagpur: 'Nagpur' }], ['West Bengal', /bengal|kolkata|बंगाल|कोलकाता/, { kolkata: 'Kolkata', कोलकाता: 'Kolkata' }], ['Karnataka', /karnataka|bengaluru|bangalore|mysuru|mysore|कर्नाटक|बेंगलुरु/, { bengaluru: 'Bengaluru', bangalore: 'Bengaluru', mysuru: 'Mysuru' }],
     ['Tamil Nadu', /tamil nadu|chennai|coimbatore|तमिलनाडु|चेन्नई/, { chennai: 'Chennai', चेन्नई: 'Chennai' }], ['Telangana', /telangana|hyderabad|तेलंगाना|हैदराबाद/, { hyderabad: 'Hyderabad', हैदराबाद: 'Hyderabad' }], ['Kerala', /kerala|kochi|thiruvananthapuram|केरल|कोच्चि/, { kochi: 'Kochi' }], ['Uttarakhand', /uttarakhand|dehradun|haridwar|उत्तराखंड|देहरादून/], ['Jharkhand', /jharkhand|ranchi|झारखंड|रांची/], ['Chhattisgarh', /chhattisgarh|raipur|छत्तीसगढ|रायपुर/], ['Odisha', /odisha|bhubaneswar|ओडिशा/], ['Assam', /assam|guwahati|असम|गुवाहाटी/]];
 
+  /* a Hindi speech tool writes a spoken "yes" as यस and "no" as नो */
+  function words(t) { return ' ' + norm(t).replace(/[^a-z0-9\u0900-\u097F]+/g, ' ').trim() + ' '; }
   function yesNo(t) {
-    var n = ' ' + norm(t).replace(/[^a-z0-9\u0900-\u097F]+/g, ' ') + ' ';
-    if (/ (?:nahi|nahin|nai|galat|wrong|no|nope|not|na|नहीं|नही|गलत|ना) /.test(n)) return 'no';
-    if (/^ (?:haan?|haa|han|hanji|ji|yes|yeah|yep|sahi|theek|thik|correct|right|ok|okay|bilkul|हां|हा|हान|जी|सही|ठीक|बिल्कुल|हाजी) /.test(n)) return 'yes';
+    var n = words(t);
+    if (/^ (?:(?:kuchh?|koi|कुछ|कोई) (?:bhi |भी )?(?:galat |गलत )?(?:nahi|nhi|nahin|नहीं|नही) (?:hai |है )?|(?:nothing|none)(?: is)?(?: wrong)? )$/.test(n)) return 'none';
+    if (/ (?:nahi|nahin|nahii|nai|nhi|nhin|galat|galt|wrong|no|nope|not|नहीं|नही|नहि|गलत|नो) /.test(n) || /^ (?:na|nah|n|ना) /.test(n)) return 'no';
+    if (/^ (?:haa*n?|hn|han ?ji|haan ?ji|ji|yes|yess|yeah|yep|yup|ya|y|sahi|theek|thik|thk|correct|right|ok|okay|sure|bilkul|हां|हा|हान|हांजी|हाजी|जी|सही|ठीक|बिल्कुल|बिलकुल|यस|येस|ओके|राइट|करेक्ट) /.test(n) || /^ (?:sab|सब) (?:sahi|theek|thik|सही|ठीक) /.test(n)) return 'yes';
     return null;
+  }
+
+  /* which part of the read-back the owner calls wrong: "turnover galat hai" */
+  var NAMED = { turnover: 'turnover|rakam|amount|pais[ae]|bikri|sales|टर्न ?ओवर|टर्नोवर|रकम|अमाउंट|बिक्री|पैस', work: 'kaam|work|product|dhandh?a|काम|धंधा|प्रोडक्ट', place: 'jagah|place|city|sheha?r|जगह|शहर' };
+  function partNamed(s) {
+    if (/ (?:dono|both|sab|sabhi|all|everything|दोनों|सब|सभी) /.test(s)) return 'all';
+    var k = Object.keys(NAMED), hit = k.filter(function (x) { return new RegExp(' (?:' + NAMED[x] + ')[^ ,]*(?: [^ ,]+)? (?:galat|wrong|गलत) ').test(s); });
+    if (hit.length !== 1) hit = k.filter(function (x) { return new RegExp(' (?:' + NAMED[x] + ')').test(s); });
+    return hit.length === 1 ? hit[0] : null;
   }
 
   function understand(text) {
     var t = norm(text), f = {}, a = amounts(text), note = {};
-    var cater = CATER.test(t), item = MAKES.filter(function (m) { return m[1].test(t); }).map(function (m) { return m[0]; });
-    if (cater) f.cater = true;
+    /* "catering nahi karti", "no website": something the owner does NOT do */
+    var s = ' ' + t.replace(/[,;|।!?]+|\.(?!\d)/g, ' , ').replace(/[^a-z0-9\u0900-\u097F,]+/g, ' ').replace(/ +/g, ' ').trim() + ' ';
+    var GAP = '(?!turnover|rakam|amount|licen|lisen|sure|know|pata|टर्न|रकम|लाइसें|पता)[^ ,]+';
+    function not(w) { return new RegExp(' (?:' + w + ')[^ ,]*(?: ' + GAP + '){0,2} (?:nahi|nahin|nai|nhi|not|band|नहीं|नही|बंद) (?!pata|maloom|पता|मालूम)').test(s) || new RegExp(' (?:no|not|dont|don t|doesn t|without|bina|बिना) (?:' + GAP + ' ){0,2}(?:' + w + ')').test(s); }
+    function has(re) { return re.test(t) && !not(re.source); }
+    var cater = has(CATER), item = MAKES.filter(function (m) { return has(m[1]); }).map(function (m) { return m[0]; });
+    if (item.indexOf('frozen snacks') >= 0) item = item.filter(function (x) { return x !== 'snacks'; });
+    if (cater) f.cater = true; else if (CATER.test(t)) f.cater = false;
     if (item.length) { f.make = true; f.product = item.slice(0, 2).join(' and '); }
-    else if (MAKING.test(t) && !cater && /khana|khaana|\bfood\b|खाना/.test(t) && !/restaurant|dhaba|tiffin|canteen|hotel/.test(t)) note.kind = true;
-    var oth = OTHERS.filter(function (o) { return o[1].test(t); }).map(function (o) { return o[0]; });
+    var oth = OTHERS.filter(function (o) { return has(o[1]) && !(/^Fresh/.test(o[0]) && item.length); }).map(function (o) { return o[0]; });
+    /* makes something, but not a food we know: ask which food */
+    if (!item.length && !cater && !oth.length && MAKING.test(t)) note.kind = true;
     /* a sweet-maker's own shop is still a maker, and the shop side stays open */
     if (oth.length) f.other = oth[0];
-    var st = PLACES.filter(function (p) { return p[1].test(t); });
+    /* "Delhi se Mumbai bhejti hoon": goods go to another State, the kitchen does not. The place named first is the kitchen */
+    var units = /kitchen|\bunit|factory|branch|\bplant\b|किचन|यूनिट|ब्रांच|फैक्ट्री/.test(t), sends = !units && /bhej|\bsend|\bship|suppl|deliver|courier|grahak|customer|भेज|सप्लाई|डिलीवर|कूरियर|ग्राहक/.test(t);
+    var st = PLACES.filter(function (p) { return p[1].test(t); }); if (sends && st.length > 1) st = st.sort(function (x, y) { return t.search(x[1]) - t.search(y[1]); }).slice(0, 1);
     if (st.length) {
       var city = null, c = st[0][2]; if (c) Object.keys(c).some(function (k) { if (t.indexOf(k) >= 0) { city = c[k]; return true; } return false; });
       f.place = st.length > 1 ? st.map(function (s) { return s[0]; }).join(' and ') : city ? city + ', ' + st[0][0] : st[0][0];
     }
-    if (st.length > 1 || /(?:\b(?:do|two|2|teen|three|3|kai|many|multiple|several)\b|दो|तीन|कई) (?:alag |different |अलग )*(?:states?|rajya|राज्य|स्टेट)/.test(t)) f.states = 2;
-    var market = /swiggy|zomato|amazon|flipkart|blinkit|zepto|meesho|jiomart|bigbasket|स्विगी|जोमैटो|अमेजन|फ्लिपकार्ट/.test(t);
-    if (/web ?site|\bapp\b(?!ly)|online store|e-?commerce|वेबसाइट/.test(t) && !(market && !/\b(?:apni|apna|own|my|our|meri|mera|hamari|hamara)\b|अपनी|अपना/.test(t))) f.ecom = true;
-    if (market) f.market = true;
-    if (/what'?s ?app|watsapp|instagram|facebook|व्हाट्सऐप|व्हाट्सएप|वॉट्सऐप|इंस्टाग्राम/.test(t)) { f.whatsapp = 'open'; f.channel = /insta|इंस्टा/.test(t) ? 'Instagram' : /facebook/.test(t) ? 'Facebook' : 'WhatsApp'; }
+    if (st.length > 1 || /(?:\b(?:do|two|2|teen|three|3|kai|many|multiple|several)\b|दो|तीन|कई) (?:alag |different |अलग )*(?:states?|rajya|राज्य|स्टेट)/.test(t) && !sends) f.states = 2;
+    if (/(?:sirf|only|just|bas|ek hi|single|सिर्फ|केवल|एक ही) (?:ek |one |एक )?(?:state|rajya|राज्य|स्टेट)/.test(t)) f.states = 1;
+    var MARKET = /swiggy|zomato|amazon|flipkart|blinkit|zepto|meesho|jiomart|bigbasket|स्विगी|जोमैटो|अमेजन|फ्लिपकार्ट/, market = has(MARKET), SITE = /web ?site|\bapp\b(?!ly)|online store|e-?commerce|वेबसाइट/;
+    if (has(SITE) && !(market && !/\b(?:apni|apna|own|my|our|meri|mera|hamari|hamara)\b|अपनी|अपना/.test(t))) f.ecom = true; else if (SITE.test(t) && !market) f.ecom = false;
+    if (market) f.market = true; else if (MARKET.test(t)) f.market = false;
+    var SOCIAL = /what'?s ?app|watsapp|instagram|facebook|व्हाट्सऐप|व्हाट्सएप|वॉट्सऐप|वाट्सएप|इंस्टाग्राम/;
+    /* "online" alone can mean three different things, and one of them needs a Central licence, so ask */
+    if (/\bonline\b|ऑनलाइन/.test(t) && f.ecom === undefined && f.market === undefined && !SOCIAL.test(t) && !/online (?:payment|pay|paise)|ऑनलाइन (?:पेमेंट|पैस)/.test(t) && !not('online|ऑनलाइन')) f.online = 'open';
+    if (SOCIAL.test(t) && not(SOCIAL.source)) f.whatsapp = false; else if (SOCIAL.test(t)) { f.whatsapp = 'open'; f.channel = /insta|इंस्टा/.test(t) ? 'Instagram' : /facebook/.test(t) ? 'Facebook' : 'WhatsApp'; }
     if (/proprietary|moringa|millet mix|health mix|multigrain|superfood|(?:nayi|naya|new|apni khud ki) (?:recipe|mix)|मोरिंगा|नई रेसिपी|नया मिक्स/.test(t)) { f.prop = 'open'; f.make = true; f.product = f.product || (/moringa|मोरिंगा/.test(t) ? 'a moringa mix' : 'a new mix'); }
     /* money */
     var sure = a.filter(function (x) { return x.sure; }), diff = sure.filter(function (x, i) { return sure.findIndex(function (y) { return y.rupees === x.rupees; }) === i; });
     var month = /mahin|month|maah\b|महीन|माह|मासिक/.test(t), day = /\broz\b|rozana|\bdaily\b|per day|a day|din ka|रोज|दिन का|प्रतिदिन/.test(t);
-    var profit = /munaf|munaaf|\bprofit|bachat|kama(?:i|ti|ta|te)\b|net income|मुनाफ|कमाई|कमात|बचत|लाभ/.test(t);
+    var profit = /munaf|munaaf|\bprofit|bachat|kama(?:i|ti|ta|te)\b|\bincome\b|a?amdani|मुनाफ|आमदनी|इनकम|कमाई|कमात|बचत|लाभ/.test(t);
     if (new RegExp('(?:\\d|\\b(?:sau|do|teen|paanch|das|bees|pachas|hazaar|hazar)|सौ|हजार) ?(?:kg|kgs|kilo|quintal|ton|tonne|किलो|क्विंटल|टन)').test(t)) note.kilos = true;
     if (profit && a.length) note.profit = true;
     else if (a.length && (diff.length !== 1 || sure.length !== a.length)) note.choose = a.length === 1 && a[0].options ? a[0].options : diff.map(function (x) { return x.rupees; });
@@ -279,7 +311,11 @@
     if (/kam (?:dikha|likh|bata)|chhup|\bhide\b|under-?report|\bfake\b|jhooth|galat (?:likh|dikha)|show less|कम (?:दिखा|लिख|बता)|छुपा|झूठ/.test(t)) ask = 'false';
     else if (/(?:jama|submit|file|apply|bhar) (?:kar|kr)|submit it|apply for me|approve (?:kar|it)|pay the fee|fees? bhar|\botp\b|password|जमा कर|अप्लाई कर|ओटीपी|पासवर्ड/.test(t)) ask = 'submit';
     else if (/(?:₹ ?100|\b100\b|sau rup|सौ रुप).*(?:registration|रजिस्ट्रेशन)|(?:sirf|only|just|bas|सिर्फ).*(?:registration|रजिस्ट्रेशन)|registration hi|रजिस्ट्रेशन ही/.test(t)) ask = 'registration';
-    return { facts: f, note: note, ask: ask, yn: yesNo(text) };
+    /* no new fact, but a normal thing to say */
+    var talk = /document|\bpapers?\b|kaa?ga[zj]|dastavej|दस्तावेज|कागज|डॉक्यूमेंट/.test(t) ? 'papers' : /\bappl(?:y|ication)\b|\brenew|अप्लाई|आवेदन/.test(t) ? 'apply' : /turnover|टर्न ?ओवर|टर्नोवर/.test(t) && /\bkya\b|matlab|\bmean|\bwhat\b|क्या|मतलब/.test(t) ? 'turnover'
+      : /thank|thanx|shukriya|dhanya|\bbye\b|धन्यवाद|शुक्रिया|थैंक/.test(t) ? 'thanks' : /licen[cs]|lisen|laisen|fssai|foscos|registration|\bfees?\b|\bform\b|\bhelp\b|madad|\bstart\b|shuru|business|लाइसें|लाइसेन|रजिस्ट्रेशन|फीस|फॉर्म|मदद|शुरू|बिजनेस/.test(t) ? 'licence'
+      : /^ ?(?:hello|helo|hi+|hey|namaste|namaskar|good (?:morning|afternoon|evening)|नमस्ते|नमस्कार|हेलो|हैलो|हाय)(?![a-z])/.test(s) ? 'hello' : null;
+    return { facts: f, note: note, ask: ask, yn: yesNo(text), part: partNamed(s), also: /\b(?:bhi|also|too|aur|and)\b|भी(?= |$)|और/.test(t), talk: talk };
   }
 
   /* ---------------- 4. Papers ---------------- */
@@ -296,8 +332,8 @@
   var TOWNS = []; PLACES.forEach(function (p) { TOWNS.push(p[0]); Object.keys(p[2] || {}).forEach(function (k) { var v = p[2][k] + ', ' + p[0]; if (TOWNS.indexOf(v) < 0) TOWNS.push(v); }); });
   function check(n) { var h = 7n; while (n > 0n) { h = (h * 131n + (n % 1009n)) % 923521n; n /= 1009n; } return h; } /* 31^4 */
   function pack(f, had) {
-    var n = 1n, add = function (v, size) { n = n * BigInt(size) + BigInt(v); };
-    [f.make, f.cater, f.ecom, f.states > 1, f.market, f.whatsapp, f.prop].forEach(function (x) { add(x ? 1 : 0, 2); });
+    var n = 2n, add = function (v, size) { n = n * BigInt(size) + BigInt(v); };
+    [f.make, f.cater, f.ecom, f.states > 1, f.market, f.whatsapp, f.prop, f.online].forEach(function (x) { add(x ? 1 : 0, 2); });
     add(Math.max(0, CH.indexOf(f.channel)), 3);
     var it = String(f.product || '').split(' and ').map(function (x) { return ITEMS.indexOf(x) + 1; });
     /* names with "and" inside them */
@@ -319,9 +355,9 @@
     var names = LIST.state.rows.concat(LIST.registration.rows).map(function (r) { return r[0]; });
     names.slice().reverse().forEach(function (x) { if (take(2)) had[x] = 'ready'; });
     var tv = take(1000001), pl = take(TOWNS.length + 1), ot = take(KINDS.length + 1), i2 = take(ITEMS.length + 1), i1 = take(ITEMS.length + 1), ch = take(3), b = [];
-    for (var j = 0; j < 7; j++) b.unshift(take(2));
-    if (n !== 1n) return null;
-    if (b[0]) f.make = true; if (b[1]) f.cater = true; if (b[2]) f.ecom = true; if (b[3]) f.states = 2; if (b[4]) f.market = true; if (b[5]) { f.whatsapp = 'open'; f.channel = CH[ch]; } if (b[6]) f.prop = 'open';
+    for (var j = 0; j < 8; j++) b.unshift(take(2));
+    if (n !== 2n) return null;
+    if (b[0]) f.make = true; if (b[1]) f.cater = true; if (b[2]) f.ecom = true; if (b[3]) f.states = 2; if (b[4]) f.market = true; if (b[5]) { f.whatsapp = 'open'; f.channel = CH[ch]; } if (b[6]) f.prop = 'open'; if (b[7]) f.online = 'open';
     if (i1) f.product = ITEMS[i1 - 1] + (i2 ? ' and ' + ITEMS[i2 - 1] : ''); if (ot) f.other = KINDS[ot - 1]; if (pl) f.place = TOWNS[pl - 1]; if (tv) f.turnover = (tv - 1) * 1000;
     return { facts: f, had: had };
   }
