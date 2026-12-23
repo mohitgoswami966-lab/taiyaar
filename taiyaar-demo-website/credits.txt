@@ -1,0 +1,5 @@
+TAIYAAR demo: credits
+Fonts: Baloo 2 and Mukta, by Ek Type, under the SIL Open Font License 1.1 (https://openfontlicense.org)
+Computer voices: made with Kokoro-82M, under the Apache License 2.0
+Rules: written from FSSAI's public documents. The links are on the page.
+A student project. Not a government service and not legal advice.
