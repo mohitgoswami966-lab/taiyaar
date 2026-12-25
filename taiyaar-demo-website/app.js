@@ -86,7 +86,7 @@ function factRows(c) {
     if (f.place) add('Place', f.place, st);
     if (typeof f.turnover === 'number' && c.conflict && f === c.f) add('Turnover', T.money(c.conflict[0]) + ' said, ' + T.money(c.conflict[1]) + ' on paper', 'clash');
     else if (typeof f.turnover === 'number') add('Turnover', T.money(f.turnover) + (f.turnover >= 1e5 ? ' (' + T.digits(f.turnover) + ')' : ''), st);
-    if (f.states > 1) add('States', 'Works in two or more States', st);
+    if (f.states > 1) add('States', 'Has premises in two or more States', st);
     if (f.states === 1) add('States', 'Works in one State only', st);
     if (f.cater === false) add('Catering', 'Does not cater for events', st);
     if (f.ecom) add('Website', 'Sells on ' + (c.story ? 'her' : 'your') + ' own website', st);
@@ -104,15 +104,17 @@ function factRows(c) {
   return rows;
 }
 const LAB = { ok: '<span class="ok">Confirmed</span>', wait: '<span class="wait">Waiting for yes</span>', hold: '<span class="wait">Not confirmed</span>', open: '<span class="wait">Open</span>', clash: '<span class="wait">Which one?</span>' };
+/* prices: FoSCoS FAQ 101 and the Mitra website, read on 25 December 2026 */
+const MITRA = '<p class="why">FSSAI also trains helpers, called Food Safety Mitras. They charge ₹100 for a registration and ₹500 for a licence. <a href="https://mitra.fssai.gov.in/" target="_blank" rel="noopener">Find one near you</a></p>';
 function viewCase(c, d) {
   let h = '<h3>' + (c.story ? 'Her route' : 'Your route') + '</h3>';
   if (d.route) {
     const r = T.ROUTES[d.route];
-    h += '<div class="big">' + (c.was && c.was !== d.route ? '<s>' + T.ROUTES[c.was].name + '</s>' : '') + r.name + '</div><p><b>' + r.form + ', ' + r.fee + ' a year</b>' + (d.open.length || c.conflict ? ' <span class="pill s-depends">Provisional</span>' : '') + '</p>';
+    h += '<div class="big">' + (c.was && c.was !== d.route ? '<s>' + T.ROUTES[c.was].name + '</s>' : '') + r.name + '</div><p><b>' + r.form + ', ' + r.fee + ' a year' + (d.route === 'central' ? ', plus 18% GST' : '') + '</b>' + (d.open.length || c.conflict ? ' <span class="pill s-depends">Provisional</span>' : '') + '</p>';
     d.rules.forEach((k) => { const q = T.RULES[k]; h += '<p class="why">Rule ' + k + ': ' + esc(q.if.charAt(0).toLowerCase() + q.if.slice(1)) + '. <a href="' + q.url + '" target="_blank" rel="noopener">' + q.src + '</a></p>'; });
     if (d.route === 'central' && d.rules.includes('R6')) h += '<p class="why">This one is for the head office. Each site needs its own approval too.</p>';
-  } else if (d.person) h += '<div class="big">With a person</div><p class="why">These seven rules do not cover it, so TAIYAAR does not guess.</p>';
-  else if (c.person) h += '<div class="big">With a person</div><p class="why">It is still unclear, so TAIYAAR does not guess. You can also try again here.</p>';
+  } else if (d.person) h += '<div class="big">With a person</div><p class="why">These seven rules do not cover it, so TAIYAAR does not guess.</p>' + MITRA;
+  else if (c.person) h += '<div class="big">With a person</div><p class="why">It is still unclear, so TAIYAAR does not guess. You can also try again here.</p>' + MITRA;
   else h += '<div class="big">Not decided yet</div><p class="why">' + (c.p ? 'Waiting for a yes to the facts below.' : c.fix ? 'One of the facts below is wrong. TAIYAAR asks which one, and keeps the rest.' : c.hold ? 'The facts below are kept. TAIYAAR asks only for the part that was wrong.' : d.need === 'turnover' ? 'The yearly turnover is missing.' : 'TAIYAAR needs to know the work first.') + '</p>';
   if (c.was && d.route && c.was !== d.route && d.route !== 'central' && c.was !== 'central') {
     const a = T.ROUTES[c.was], z = T.ROUTES[d.route], n = { registration: 'up to 3', state: '10' };
@@ -130,11 +132,11 @@ function paperRows(c, d) {
   const list = T.LIST[d.route], out = list.rows.map((r) => {
     let st = c.had[r[0]] || (r[1] === 'need' ? (c.photos ? 'missing' : 'need') : r[1] === 'no' ? 'not' : 'depends'), sm = r[2] || '';
     if (r[0] === 'Water test report' && c.f.water && st === 'depends') st = 'need';
-    if (r[0] === 'Water test report' && c.f.water) sm = 'Needed, because water goes into the food';
+    if (r[0] === 'Water test report' && c.f.water) sm = 'Needed, because water goes into the food. For municipal water, a commercial water bill is enough';
     return [r[0], st, sm];
   });
   if (c.f.prop === 'open' && d.route === 'state') out.push(['Recipe sheet', 'open', 'Only for a “proprietary food”. The authority must say']);
-  return { src: list.src, rows: out, confirm: list.confirm || [] };
+  return { src: list.src, rows: out, form: list.form || [], extra: list.extra || '', confirm: list.confirm || [] };
 }
 const CAM = '<svg width="20" height="17" viewBox="0 0 20 17" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.800" stroke-linejoin="round" d="M1.500 4.500h4l1.500-2.500h6l1.500 2.500h4v11h-17z"/><circle cx="10" cy="9.500" r="3" fill="none" stroke="currentColor" stroke-width="1.800"/></svg>';
 const PST = { ready: 'Ready', missing: 'Missing', blurred: 'Blurred', need: 'Needed', depends: 'Depends', not: 'Not needed', open: 'Open' };
@@ -144,7 +146,8 @@ function viewPapers(c, d) {
   const got = p.rows.filter((r) => r[1] === 'ready').length, left = p.rows.filter((r) => /missing|blurred|need/.test(r[1])).length;
   return '<h3>Papers for ' + (c.story ? 'her ' : 'your ') + T.ROUTES[d.route].name.replace('Reg', 'reg') + '</h3><div class="big">' + (got ? got + ' ready, ' + left + ' to get' : left + ' papers needed') + '</div>' +
     '<div style="margin-top:10px">' + p.rows.map((r) => '<div class="paper"><b>' + esc(r[0]) + '</b>' + (!c.story && /need|ready|depends|blurred/.test(r[1]) ? '<span class="two-b"><button type="button" class="cam" data-cam="' + esc(r[0]) + '" aria-label="Check a photo of: ' + esc(r[0]) + '">' + CAM + '</button><button type="button" class="pill s-' + r[1] + '" data-paper="' + esc(r[0]) + '">' + PST[r[1]] + '</button></span>' : '<span class="pill s-' + r[1] + '">' + PST[r[1]] + '</span>') + (r[2] ? '<small>' + esc(r[2]) + '</small>' : '') + '</div>').join('') + '</div>' +
-    (p.confirm.length ? '<div class="open"><b>' + p.confirm.length + ' more to confirm on FoSCoS:</b> ' + p.confirm.join(', ') + '. FoSCoS shows them, but the 2021 order does not.</div>' : '') +
+    (p.form.length ? '<div class="open"><b>Also needed with the form:</b> ' + p.form.join(', and ') + '. ' + (c.story ? 'She adds' : 'You add') + ' these on FoSCoS. TAIYAAR never asks for the number.' + (p.extra ? ' ' + p.extra : '') + '</div>' : '') +
+    (p.confirm.length ? '<div class="open"><b>' + p.confirm.length + ' more to confirm on FoSCoS:</b> ' + p.confirm.join(', ') + '. The regulations and the FoSCoS help page name them. The 2021 order does not ask a food maker for them.</div>' : '') +
     (c.story ? '' : '<p style="margin-top:10px"><b>Tap a paper when you have it</b>, or press the camera to check a photo for blur. The photo stays on this device.</p>' + (S.shot ? '<div class="open">' + esc(S.shot) + '</div>' : '')) + '<p class="why" style="margin-top:10px">Source: ' + p.src + '.</p>';
 }
 function viewFile(c, d) {
@@ -152,11 +155,11 @@ function viewFile(c, d) {
   const r = T.ROUTES[d.route], p = paperRows(c, d), miss = p ? p.rows.filter((x) => /missing|blurred|need/.test(x[1])).length : null, ok = p ? p.rows.filter((x) => x[1] === 'ready').length : null;
   const b = '<dd class="blank">not confirmed yet</dd>', work = [c.f.make && 'General manufacturing', c.f.cater && 'Caterer', c.f.ecom && 'E-commerce', c.f.states > 1 && 'Head office'].filter(Boolean).join('; ');
   let h = '<div class="sheet" style="margin-top:0"><h3>Readiness summary <span class="pill s-depends">' + (d.open.length ? 'Provisional' : 'Route found') + '</span></h3><dl><dt>Route</dt><dd>' + r.name + ', ' + r.form + '</dd><dt>Why</dt><dd>Rule ' + ruleLine(d) + '</dd><dt>Papers</dt><dd>' + (p ? ok + ' ready, ' + miss + ' to get' + (p.confirm.length ? ', ' + p.confirm.length + ' to confirm' : '') : 'List not in this demo') + '</dd><dt>Validity</dt><dd>No expiry, if the yearly fee and returns are on time</dd><dt>Open points</dt><dd>' + (d.open.length ? d.open.map((o, i) => esc(i ? o.what.replace(/^[A-Z](?=[a-z]+ )/, (x) => x.toLowerCase()) : o.what)).join('; ') : 'None') + '</dd></dl></div>';
-  h += '<div class="sheet"><h3>Mock ' + r.form + ' <span class="pill s-missing">Draft, not submitted</span></h3><dl><dt>Kind of business</dt>' + (work ? '<dd>' + work + '</dd>' : b) + '<dt>Applicant</dt>' + (c.story ? '<dd>Meena Verma (fictional)</dd>' : '<dd class="blank">you fill this in</dd>') + '<dt>Place</dt>' + (c.f.place ? '<dd>' + esc(c.f.place) + '</dd>' : b) + '<dt>Turnover</dt>' + (typeof c.f.turnover === 'number' ? '<dd>' + T.digits(c.f.turnover) + '</dd>' : b) + (c.story ? '<dt>Food category</dt><dd>18: Indian sweets, snacks and savouries</dd>' : '') + '</dl></div>';
+  h += '<div class="sheet"><h3>Mock ' + r.form + ' <span class="pill s-missing">Draft, not submitted</span></h3><dl><dt>Kind of business</dt>' + (work ? '<dd>' + work + '</dd>' : b) + '<dt>Applicant</dt>' + (c.story ? '<dd>Meena Verma (fictional)</dd>' : '<dd class="blank">you fill this in</dd>') + '<dt>Place</dt>' + (c.f.place ? '<dd>' + esc(c.f.place) + '</dd>' : b) + '<dt>Turnover</dt>' + (typeof c.f.turnover === 'number' ? '<dd>' + T.digits(c.f.turnover) + '</dd>' : b) + (c.story ? '<dt>Food category</dt><dd>18: Indian sweets, snacks and savouries</dd>' : '') + '<dt>PAN</dt><dd class="blank">' + (c.story ? 'she adds' : 'you add') + ' this on FoSCoS</dd></dl></div>';
   if (c.f.prop === 'open') h += '<div class="sheet"><h3>Question for the authority <span class="pill s-open">Waiting</span></h3><dl><dt>Question</dt><dd>Under sub-regulation 2.12, is ' + (c.story ? 'a moringa-bajra namkeen' : 'this product') + ' a “proprietary food”?</dd><dt>Why it matters</dt><dd>If yes, rule R4 makes it a Central licence.</dd><dt>Goes to</dt><dd>The licensing authority for the area. ' + (c.story ? 'Meena sends it herself.' : 'You send it yourself.') + '</dd></dl></div>';
   return h;
 }
-const viewLog = (c) => '<h3>Every fact, rule and change</h3>' + (c.log.length ? '<ol class="log">' + c.log.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ol>' : '<p>Nothing yet.</p>') + '<p class="why" style="margin-top:12px">Rule set of 24 December 2026' + (S.print ? ', fingerprint ' + S.print : '') + '. The same facts and the same rule set always give the same route.</p><p style="margin-top:10px"><button type="button" class="soft" id="copy">Copy this case record</button></p>';
+const viewLog = (c) => '<h3>Every fact, rule and change</h3>' + (c.log.length ? '<ol class="log">' + c.log.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ol>' : '<p>Nothing yet.</p>') + '<p class="why" style="margin-top:12px">Rule set of 25 December 2026' + (S.print ? ', fingerprint ' + S.print : '') + '. The same facts and the same rule set always give the same route.</p><p style="margin-top:10px"><button type="button" class="soft" id="copy">Copy this case record</button></p>';
 
 function drawCase() {
   const c = current(), d = drawRoute(c), v = $('view');
@@ -311,6 +314,22 @@ function redo(part) {
   return c.hold ? back() : answer();
 }
 function back() { const c = t(); c.p = c.hold; c.hold = null; return readBack(); }
+/* "catering galat hai" after "namkeen and catering": take out that part of the work and keep the rest */
+function dropPart(u, n) {
+  const c = t(), from = c.p || c.hold || c.f, foods = from.make ? T.foods(from.product) : [], left = foods.filter((x) => !u.wrong.includes(x));
+  const gone = {}, cat = from.cater && u.wrong.includes('catering'), fresh = !!n.other || n.cater === true && !u.wrong.includes('catering') || T.foods(n.product).some((x) => !u.wrong.includes(x));
+  if (left.length < foods.length) { gone.make = true; gone.product = foods.filter((x) => !left.includes(x)).join(' and '); }
+  if (cat) gone.cater = true;
+  /* nothing that was named is there, or all the work is wrong: the usual questions do the rest */
+  if (!any(gone) || !fresh && !left.length && !from.other && (cat || !from.cater)) return null;
+  c.log.push('You said this is wrong: ' + factText(gone).join(', ')); c.last = null; c.was = null; c.swap = false;
+  if (cat) delete from.cater;
+  if (left.length) from.product = left.join(' and '); else if (foods.length) { delete from.make; delete from.product; }
+  if (fresh) u.also = true; else WORK.forEach((k) => { delete n[k]; });
+  /* the rest of the message, such as a new amount, is taken as usual */
+  if (any(n)) { if (c.p) { c.hold = c.p; c.p = null; } return null; }
+  u.note = {}; return c.hold ? back() : c.p ? readBack() : answer();
+}
 function sayNo(part) {
   const c = t();
   if (c.p) { c.log.push('You said no to: ' + factText(c.p).join('; ')); c.hold = c.p; c.p = null; c.swap = false; }
@@ -384,7 +403,9 @@ function handle(text) {
     const held = c.hold || (no ? c.p : null), same = held && any(n) && pieces(n).every((x) => pieces(held).some((y) => y[0] === x[0] && y[1] === x[1])) ? pieces(n) : [];
     const fixing = no || was.fix || !!c.hold;
     if (fixing && !c.p && !c.hold && typeof n.turnover === 'number' && typeof c.f.turnover === 'number') { c.log.push('You said this is wrong: ' + T.digits(c.f.turnover)); delete c.f.turnover; }
-    if (was.where && (no || u.yn === 'none') && !any(n)) { [c.p, c.hold, c.f].forEach((f) => { if (f) delete f.online; }); c.tries = 0; c.log.push('Online sales: not on a website or an app'); if (c.p && !any(c.p)) c.p = null; if (c.hold && !any(c.hold)) c.hold = null; voice = c.p ? readBack() : answer(); }
+    if (no && u.wrong.length) voice = dropPart(u, n);
+    if (voice) ;
+    else if (was.where && (no || u.yn === 'none') && !any(n)) { [c.p, c.hold, c.f].forEach((f) => { if (f) delete f.online; }); c.tries = 0; c.log.push('Online sales: not on a website or an app'); if (c.p && !any(c.p)) c.p = null; if (c.hold && !any(c.hold)) c.hold = null; voice = c.p ? readBack() : answer(); }
     else if ((no || was.fix) && same.length === 1) { Object.keys(n).forEach((k) => { delete n[k]; }); u.note = {}; voice = sayNo(same[0][0]); }
     else if (c.p && u.yn === 'yes' && c.asked === 'yes') { const got = accept(); if (!any(n)) voice = answer(got); }
     else if (c.p && no && !any(n) && !u.note.choose && !u.note.kind) voice = sayNo(u.part);
@@ -401,7 +422,7 @@ function handle(text) {
     }
     if (!voice && u.note.kilos && !Object.keys(n).length && !c.p && typeof c.f.turnover !== 'number') voice = answer();
     if (!voice && u.note.daily) voice = hold('g_year');
-    if (!voice && u.note.choose) { if (c.hold) delete c.hold.turnover; if (any(n)) take(n, u, fixing); c.asked = 'turnover'; c.pick = u.note.choose; const id = c.pick.length > 1 ? 'g_which' : 'g_tap'; say(id); voice = id; }
+    if (!voice && u.note.choose) { if (c.hold) { delete c.hold.turnover; if (!any(c.hold)) c.hold = null; } if (any(n)) take(n, u, fixing); c.asked = 'turnover'; c.pick = u.note.choose; const id = c.pick.length > 1 ? 'g_which' : 'g_tap'; say(id); voice = id; }
     if (!voice && u.ask === 'registration' && !Object.keys(n).length) {
       const d = T.decide(c.f);
       if (d.route === 'registration') { say('g_regyes'); voice = 'g_regyes'; }
@@ -466,10 +487,10 @@ function start(data) {
   heard(1, false);
   /* first speech test, 23 December 2026: right, asked again, wrong (48 clips each) */
   $('bars').innerHTML = [['Before the fixes', 66, 10, 20], ['After, on the same clips', 66, 28, 2]].map((r) => '<span>' + r[0] + '</span><div role="img" aria-label="' + r[1] + ' right, ' + r[2] + ' asked again, ' + r[3] + ' wrong">' + ['a', 'b', 'c'].map((k, i) => '<i class="' + k + '" style="width:' + r[i + 1] / 96 * 100 + '%">' + (r[i + 1] > 1 ? r[i + 1] : '') + '</i>').join('') + '</div>').join('') + '<div class="key"><span><b class="a"></b>Right</span><span><b class="b"></b>Asked again</span><span><b class="c"></b>Wrong</span></div>';
-  $('srcs').innerHTML = [['FSSAI’s table of businesses, 1 April 2026', T.TABLE], ['FSSAI order, 13 March 2026', T.ORDER], ['FoSCoS licensing FAQ', T.FAQ], ['Papers for a licence', 'https://foscos.fssai.gov.in/assets/docs/DocumentListMarch.pdf'], ['Papers for a registration', 'https://foscos.fssai.gov.in/assets/docs/DocumentsrequiredforRegistrationCertificate.pdf']].map((x) => '<li><a href="' + x[1] + '" target="_blank" rel="noopener">' + x[0] + '</a></li>').join('');
+  $('srcs').innerHTML = [['FSSAI’s table of businesses, 1 April 2026', T.TABLE], ['FSSAI order, 13 March 2026', T.ORDER], ['FoSCoS licensing FAQ', T.FAQ], ['Papers for a licence', 'https://foscos.fssai.gov.in/assets/docs/DocumentListMarch.pdf'], ['Papers for a registration', 'https://foscos.fssai.gov.in/assets/docs/DocumentsrequiredforRegistrationCertificate.pdf'], ['PAN is needed, FSSAI order, 13 November 2024', 'https://www.fssai.gov.in/upload/advisories/2024/11/67346d14cfbd7FSSAI%20Order%20dated%2013-11-2024_Mandatory%20PAN%20Complinace.pdf'], ['Proof of premises, FSSAI advisory, 12 April 2024', 'https://www.fssai.gov.in/upload/advisories/2024/04/661cc2ed12d7aAdvisory1.pdf'], ['GST on fees, FSSAI order, 27 July 2022', 'https://www.fssai.gov.in/upload/advisories/2022/07/62e11a8f3dc57Order_GST_Food_Business_27_07_2022.pdf'], ['Licensing regulations, text of 4 December 2026', 'https://www.fssai.gov.in/docs/food-law/regulations/Comp_Licensing_Registration_Version_III_04_12_2026.pdf']].map((x) => '<li><a href="' + x[1] + '" target="_blank" rel="noopener">' + x[0] + '</a></li>').join('');
   /* a short fingerprint of the rule set, so a case can be tied to the exact rules it used */
   if (window.crypto && crypto.subtle) crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([T.RULES, T.ROUTES, T.LIST]))).then((h) => { S.print = [...new Uint8Array(h)].slice(0, 4).map((x) => x.toString(16).padStart(2, '0')).join(''); if (S.tab === 'log') drawCase(); }, () => {});
-  const days = Math.floor((Date.now() - new Date(2026, 11, 24)) / 864e5); if (days > 45) $('age').textContent = 'That was ' + days + ' days ago, so check FSSAI again before relying on them.';
+  const days = Math.floor((Date.now() - new Date(2026, 11, 25)) / 864e5); if (days > 45) $('age').textContent = 'That was ' + days + ' days ago, so check FSSAI again before relying on them.';
 
   /* voice input only where the browser lets the page use the microphone */
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition, pol = document.permissionsPolicy || document.featurePolicy;

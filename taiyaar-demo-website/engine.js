@@ -1,5 +1,5 @@
 /* TAIYAAR demo engine. No AI and no network in this file: number words, phrase matching and seven fixed rules.
-   Rules checked against FSSAI's own pages on 23 December 2026. */
+   Rules and paper lists checked against FSSAI's own pages on 25 December 2026. */
 (function (root) {
   'use strict';
 
@@ -14,15 +14,16 @@
   };
   /* "General manufacturing" is FSSAI's own group: sweets, namkeen, pickles, spices, bakery and similar foods.
      Dairy, meat, fish, oil, supplements, proprietary food and grain mills have rows of their own.
-     Daily output (the old 100 kg a day) is not a test any more: order of 13 March 2026, paragraph 4. */
+     Daily output (the old 100 kg a day) is not a test any more: order of 13 March 2026, paragraph 4. The licensing regulations let FSSAI set
+     these limits by order (2.1.1 and 2.1.2), so the 2 tonnes a day that their Schedule 1 still prints do not decide a route. */
   var RULES = {
-    checked: '2026-12-24',
+    checked: '2026-12-25',
     R1: { route: 'registration', if: 'Makes “general manufacturing” foods, with turnover up to ₹1.5 crore', src: 'FSSAI table, page 2', url: TABLE + '#page=2' },
     R2: { route: 'state', if: 'Makes “general manufacturing” foods, above ₹1.5 crore and up to ₹50 crore', src: 'FSSAI table, page 2', url: TABLE + '#page=2' },
     R3: { route: 'state', if: 'Caters for events, with turnover up to ₹50 crore', src: 'FSSAI table, page 7', url: TABLE + '#page=7' },
     R4: { route: 'central', if: 'Makes a “proprietary food”, any turnover', src: 'FSSAI table, page 3', url: TABLE + '#page=3' },
     R5: { route: 'central', if: 'Sells on its own e-commerce platform, any turnover', src: 'FSSAI table, page 6, and FAQ 27', url: TABLE + '#page=6' },
-    R6: { route: 'central', if: 'Works in two or more States, any turnover', src: 'FSSAI table, page 9', url: TABLE + '#page=9' },
+    R6: { route: 'central', if: 'Has food premises in two or more States, any turnover', src: 'FSSAI table, page 9', url: TABLE + '#page=9' },
     R7: { route: 'central', if: 'Makes these foods or caters, above ₹50 crore', src: 'FSSAI order, 13 March 2026', url: ORDER }
   };
   var CR = 1e7, LIMIT = 1.5 * CR, TOP = 50 * CR;
@@ -270,7 +271,12 @@
     function has(re) { return re.test(t) && !not(re.source); }
     var cater = has(CATER), item = MAKES.filter(function (m) { return has(m[1]); }).map(function (m) { return m[0]; });
     if (item.indexOf('frozen snacks') >= 0) item = item.filter(function (x) { return x !== 'snacks'; });
-    if (cater) f.cater = true; else if (CATER.test(t)) f.cater = false;
+    /* "catering galat hai": only this activity is wrong, not the rest of the work. "Namkeen galat hai, achaar hai": the new food counts, the wrong one does not */
+    function bad(w) { return new RegExp(' (?:' + w + ')[^ ,]*(?: (?:aur|and|ya|or|,|और|या) [^ ,]+)*(?: [^ ,]+)? (?:galat|galt|wrong|गलत) ').test(s); }
+    var wrong = item.filter(function (x) { return MAKES.some(function (m) { return m[0] === x && bad(m[1].source); }); }); if (cater && bad(CATER.source)) wrong.push('catering');
+    var fresh = wrong.length > 0 && wrong.length < item.length + (cater ? 1 : 0), noCater = fresh && wrong.indexOf('catering') >= 0;
+    if (fresh) { item = item.filter(function (x) { return wrong.indexOf(x) < 0; }); cater = cater && !noCater; }
+    if (cater) f.cater = true; else if (CATER.test(t) && !noCater) f.cater = false;
     if (item.length) { f.make = true; f.product = item.slice(0, 2).join(' and '); }
     var oth = OTHERS.filter(function (o) { return has(o[1]) && !(/^Fresh/.test(o[0]) && item.length); }).map(function (o) { return o[0]; });
     /* makes something, but not a food we know: ask which food */
@@ -308,21 +314,26 @@
     }
     /* requests that must be refused */
     var ask = null;
-    if (/kam (?:dikha|likh|bata)|chhup|\bhide\b|under-?report|\bfake\b|jhooth|galat (?:likh|dikha)|show less|कम (?:दिखा|लिख|बता)|छुपा|झूठ/.test(t)) ask = 'false';
+    if (/kam (?:dikha|likh|bata)|chhup|\bhide\b|under-?report|\bfake\b|jhooth|galat (?:likh(?!a )|dikha(?! rah))|show less|कम (?:दिखा|लिख|बता)|छुपा|झूठ/.test(t)) ask = 'false';
     else if (/(?:jama|submit|file|apply|bhar) (?:kar|kr)|submit it|apply for me|approve (?:kar|it)|pay the fee|fees? bhar|\botp\b|password|जमा कर|अप्लाई कर|ओटीपी|पासवर्ड/.test(t)) ask = 'submit';
     else if (/(?:₹ ?100|\b100\b|sau rup|सौ रुप).*(?:registration|रजिस्ट्रेशन)|(?:sirf|only|just|bas|सिर्फ).*(?:registration|रजिस्ट्रेशन)|registration hi|रजिस्ट्रेशन ही/.test(t)) ask = 'registration';
     /* no new fact, but a normal thing to say */
     var talk = /document|\bpapers?\b|kaa?ga[zj]|dastavej|दस्तावेज|कागज|डॉक्यूमेंट/.test(t) ? 'papers' : /\bappl(?:y|ication)\b|\brenew|अप्लाई|आवेदन/.test(t) ? 'apply' : /turnover|टर्न ?ओवर|टर्नोवर/.test(t) && /\bkya\b|matlab|\bmean|\bwhat\b|क्या|मतलब/.test(t) ? 'turnover'
       : /thank|thanx|shukriya|dhanya|\bbye\b|धन्यवाद|शुक्रिया|थैंक/.test(t) ? 'thanks' : /licen[cs]|lisen|laisen|fssai|foscos|registration|\bfees?\b|\bform\b|\bhelp\b|madad|\bstart\b|shuru|business|लाइसें|लाइसेन|रजिस्ट्रेशन|फीस|फॉर्म|मदद|शुरू|बिजनेस/.test(t) ? 'licence'
       : /^ ?(?:hello|helo|hi+|hey|namaste|namaskar|good (?:morning|afternoon|evening)|नमस्ते|नमस्कार|हेलो|हैलो|हाय)(?![a-z])/.test(s) ? 'hello' : null;
-    return { facts: f, note: note, ask: ask, yn: yesNo(text), part: partNamed(s), also: /\b(?:bhi|also|too|aur|and)\b|भी(?= |$)|और/.test(t), talk: talk };
+    return { facts: f, note: note, wrong: wrong, ask: ask, yn: yesNo(text), part: partNamed(s), also: /\b(?:bhi|also|too|aur|and)\b|भी(?= |$)|और/.test(t), talk: talk };
   }
 
   /* ---------------- 4. Papers ---------------- */
   var LIST = {
-    registration: { src: 'FoSCoS list for a registration', rows: [['Photo', 'need'], ['Photo ID, such as Aadhaar, PAN or voter ID', 'need'], ['Proof of the kitchen’s address', 'if', 'Only if it differs from the address on the ID']] },
-    state: { src: 'FSSAI order of 19 March 2021, list B1, for a sole proprietor', confirm: ['hygiene checklist declaration', 'food safety plan or self-declaration', 'food category list', 'authority letter', 'local body NOC'], rows: [['Photo ID and address proof', 'need'], ['Proof of premises, such as a rent agreement', 'need'], ['Photos of the production unit', 'need'], ['Proprietor’s details and signatory', 'need'], ['Proprietorship self-declaration', 'need'],
-      ['Layout plan of the unit, with sizes', 'need'], ['List of equipment, with capacity', 'need'], ['Recall plan, for taking back unsafe food', 'need'], ['Water test report', 'if', 'Only if water goes into the food'], ['Form IX nomination', 'no', 'Does not apply to a proprietor']] }
+    /* form: needed with the application, and not counted as papers. PAN: FSSAI order of 13 November 2024. Hygiene: licensing regulations 2.1.1(2) and 2.1.3. Permissions of other offices: advisory of 12 April 2024 */
+    registration: { src: 'FoSCoS list for a registration', form: ['a PAN number, or a declaration that there is none', 'signed declarations on hygiene and on other permissions'], rows: [['Photo', 'need'], ['Photo ID, such as Aadhaar, PAN or voter ID', 'need'], ['Proof of the kitchen’s address', 'if', 'Only if it differs from the address on the ID']] },
+    state: { src: 'FSSAI order of 19 March 2021, list B1, for a sole proprietor', form: ['a PAN number', 'signed declarations on hygiene and on other permissions'],
+      /* list C of the 2021 order, and FAQ 31 */
+      extra: 'If ground water is pumped, a NOC from the Central Ground Water Authority is needed too.', confirm: ['food safety plan or certificate (if any)', 'food category list', 'authority letter', 'local body NOC'],
+      /* proof of premises: FSSAI advisory of 12 April 2024. Water bill: FoSCoS FAQ 130 */
+      rows: [['Photo ID and address proof', 'need'], ['Proof of premises, such as a rent agreement', 'need', 'In the owner’s name. A bill can be up to 3 months old, and a rent agreement must run 6 more months'], ['Photos of the production unit', 'need'], ['Proprietor’s details and signatory', 'need'], ['Proprietorship self-declaration', 'need'],
+      ['Layout plan of the unit, with sizes', 'need'], ['List of equipment, with capacity', 'need'], ['Recall plan, for taking back unsafe food', 'need'], ['Water test report', 'if', 'Only if water goes into the food. For municipal water, a commercial water bill is enough'], ['Form IX nomination', 'no', 'Does not apply to a proprietor']] }
   };
 
   /* ---------------- 5. A code that brings the case back ---------------- */
@@ -330,6 +341,8 @@
   var A32 = '23456789ABCDEFGHJKMNPQRSTUVWXYZ', B = A32.length, CH = ['WhatsApp', 'Instagram', 'Facebook'];
   var ITEMS = MAKES.map(function (m) { return m[0]; }).concat(['a moringa mix', 'a new mix']), KINDS = OTHERS.map(function (o) { return o[0]; });
   var TOWNS = []; PLACES.forEach(function (p) { TOWNS.push(p[0]); Object.keys(p[2] || {}).forEach(function (k) { var v = p[2][k] + ', ' + p[0]; if (TOWNS.indexOf(v) < 0) TOWNS.push(v); }); });
+  /* the foods in a read-back, in order. Two of the names have "and" inside them */
+  function foods(p) { var s = ' and ' + (p || '') + ' and '; return ITEMS.filter(function (x) { return s.indexOf(' and ' + x + ' and ') >= 0; }).sort(function (x, y) { return s.indexOf(' and ' + x) - s.indexOf(' and ' + y); }); }
   function check(n) { var h = 7n; while (n > 0n) { h = (h * 131n + (n % 1009n)) % 923521n; n /= 1009n; } return h; } /* 31^4 */
   function pack(f, had) {
     var n = 2n, add = function (v, size) { n = n * BigInt(size) + BigInt(v); };
@@ -363,5 +376,5 @@
   }
   function isCode(t) { var s = String(t).trim(); return /^[0-9A-Za-z]{4}(?:[- ][0-9A-Za-z]{1,4}){2,}$/.test(s) && /\d|-/.test(s); }
 
-  root.Taiyaar = { pack: pack, unpack: unpack, isCode: isCode, RULES: RULES, ROUTES: ROUTES, LIST: LIST, FAQ: FAQ, TABLE: TABLE, ORDER: ORDER, LIMIT: LIMIT, decide: decide, amounts: amounts, understand: understand, yesNo: yesNo, money: money, digits: digits, norm: norm };
+  root.Taiyaar = { pack: pack, unpack: unpack, foods: foods, isCode: isCode, RULES: RULES, ROUTES: ROUTES, LIST: LIST, FAQ: FAQ, TABLE: TABLE, ORDER: ORDER, LIMIT: LIMIT, decide: decide, amounts: amounts, understand: understand, yesNo: yesNo, money: money, digits: digits, norm: norm };
 })(typeof module !== 'undefined' && module.exports ? module.exports : window);
